@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Neon Pinball — 3D Neon Pinball</title>
+<meta name="description" content="Neon Pinball: a 3D neon pinball game. Launch the ball, tap the flippers to bat it back up, light every energy target with clean shots, then sink the lit gate before your balls drain.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<div id="game-container"></div>
+<div id="hit-flash" class="hit-flash" aria-hidden="true"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-left">
+    <span id="hud-table">Table 1 — First Launch</span>
+    <span id="hud-time">0:00</span>
+    <span id="hud-score" class="hud-best">Score 0</span>
+  </div>
+  <div class="hud-mid">
+    <span id="hud-targets">Targets 0/5</span>
+    <span id="hud-balls" class="hud-balls"><span class="hud-balls-label">BALLS</span><span id="hud-balls-pips"></span></span>
+    <span id="hud-gate" class="hud-gate">Gate locked</span>
+  </div>
+  <div class="hud-right">
+    <button id="btn-mute-hud" class="icon-btn" type="button" aria-label="Toggle sound">Sound: On</button>
+    <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game">Pause</button>
+  </div>
+</div>
+<div id="hud-toast" class="hud-toast" aria-hidden="true"></div>
+<div id="pops" class="pops" aria-hidden="true"></div>
+<div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
+
+<!-- Touch flipper controls -->
+<div id="touch-controls" class="hidden">
+  <button id="btn-flip-left" class="touch-btn flip-left" type="button" aria-label="Left flipper">&#9664; FLIP</button>
+  <button id="btn-launch" class="touch-btn launch-btn" type="button" aria-label="Launch ball">LAUNCH</button>
+  <button id="btn-flip-right" class="touch-btn flip-right" type="button" aria-label="Right flipper">FLIP &#9654;</button>
+</div>
+
+<!-- Main menu -->
+<div id="menu" class="overlay">
+  <div class="panel panel-menu">
+    <h1>NEON PINBALL</h1>
+    <p class="tagline">Launch the ball. Tap the flippers to bat it back up. Light every target with clean shots — then sink the gate before your balls drain.</p>
+    <p id="webgl-error" class="webgl-error hidden">3D graphics couldn't start in this browser — Neon Pinball needs WebGL. Try a recent Chrome, Edge or Firefox on a device with graphics support.</p>
+    <div class="menu-col menu-actions">
+      <button id="btn-play" class="btn primary" type="button">Play</button>
+      <button id="btn-tables" class="btn" type="button">Tables</button>
+      <button id="btn-howto" class="btn" type="button">How to Play</button>
+      <button id="btn-settings" class="btn" type="button">Settings</button>
+      <button id="btn-mute-menu" class="btn small" type="button">Sound: On</button>
+      <p id="menu-best" class="menu-best"></p>
+      <p id="menu-hint" class="menu-best"></p>
+    </div>
+    <div class="menu-col menu-setup">
+      <div id="table-select" class="track-select" aria-label="Table select"></div>
+      <p id="table-hint" class="set-hint"></p>
+    </div>
+  </div>
+</div>
+
+<!-- Table select -->
+<div id="tables" class="overlay hidden">
+  <div class="panel">
+    <h2>Tables</h2>
+    <div id="table-grid" class="track-select" aria-label="All tables"></div>
+    <p id="tables-hint" class="set-hint"></p>
+    <button id="btn-tables-back" class="btn primary" type="button">Back to Menu</button>
+  </div>
+</div>
+
+<!-- How to play -->
+<div id="howto" class="overlay hidden">
+  <div class="panel">
+    <h2>How to Play</h2>
+    <ul class="howto-list">
+      <li>Tap <strong>Launch</strong> to send the ball up the launch lane. The lane target lights on the way up — that's your first objective done.</li>
+      <li>Tap the <strong>left / right flippers</strong> to bat the ball back up the table. Where the ball meets the flipper aims the shot: near the pivot crosses the table, near the tip goes straight up the same side. <strong>Timing is the skill.</strong></li>
+      <li>Light every <strong>energy target</strong> with a <strong>clean shot</strong> — straight off a flipper with no wall or bumper touches on the way. A ball bouncing in off a bumper won't light a target; the game will tell you why.</li>
+      <li>Once every target is lit, the <strong>gate</strong> opens. Sink the ball up into the gate pocket with a clean shot to clear the table.</li>
+      <li>If the ball <strong>drains</strong> between the flippers you lose a ball. Drain in the first seconds after a launch and the <strong>ball-save</strong> returns it once per ball. Lose every ball and the table fails.</li>
+      <li>Score comes from bumpers, targets, the gate, balls remaining and your time. Clearing a table unlocks the next.</li>
+    </ul>
+    <h3>Controls</h3>
+    <ul class="howto-list">
+      <li>Space / Enter: launch &middot; Z or Left arrow: left flipper &middot; / or Right arrow: right flipper</li>
+      <li>R: restart table &middot; P: pause &middot; M: mute</li>
+      <li>Mouse / touch: tap the on-screen LAUNCH and FLIP buttons</li>
+      <li>Esc closes a panel &middot; Enter confirms on menus</li>
+    </ul>
+    <button id="btn-howto-close" class="btn primary" type="button">Got it</button>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="settings" class="overlay hidden">
+  <div class="panel">
+    <h2>Settings</h2>
+    <label class="slider-row">Volume
+      <input id="volume-range" type="range" min="0" max="100" value="60" aria-label="Volume">
+      <span id="volume-value">60%</span>
+    </label>
+    <label class="slider-row">Screen shake
+      <input id="shake-range" type="range" min="0" max="100" value="100" aria-label="Screen shake strength">
+      <span id="shake-value">100%</span>
+    </label>
+    <label class="toggle-row">Music
+      <input id="music-toggle" type="checkbox" checked aria-label="Music on or off">
+    </label>
+    <label class="toggle-row">Sound effects
+      <input id="sfx-toggle" type="checkbox" checked aria-label="Sound effects on or off">
+    </label>
+    <label class="toggle-row">Reduce flashing
+      <input id="reduce-flashing" type="checkbox" aria-label="Reduce flashing — no bright flashes">
+    </label>
+    <label class="slider-row">Text size
+      <select id="text-size-select" aria-label="Text size">
+        <option value="normal">Normal</option>
+        <option value="large">Large</option>
+        <option value="xlarge">Extra large</option>
+      </select>
+    </label>
+    <label class="toggle-row">High contrast
+      <input id="high-contrast-toggle" type="checkbox" aria-label="High contrast — brighter text and panels">
+    </label>
+    <p id="perf-line" class="perf-line">Performance: —</p>
+    <button id="btn-settings-close" class="btn primary" type="button">Back to Menu</button>
+  </div>
+</div>
+
+<!-- Table complete -->
+<div id="complete" class="overlay hidden">
+  <div class="panel">
+    <h2 id="complete-title">Table Cleared</h2>
+    <p id="complete-score" class="big-score">Score 0</p>
+    <p id="complete-parts"></p>
+    <p id="complete-detail"></p>
+    <p id="complete-best" class="complete-best"></p>
+    <p id="complete-rank" class="complete-best"></p>
+    <p id="complete-rank-hint" class="complete-best rank-hint"></p>
+    <button id="btn-next" class="btn primary" type="button">Next Table</button>
+    <button id="btn-replay" class="btn" type="button">Play Again</button>
+    <button id="btn-menu-complete" class="btn" type="button">Main Menu</button>
+  </div>
+</div>
+
+<!-- Table lost -->
+<div id="gameover" class="overlay hidden">
+  <div class="panel">
+    <h2 id="gameover-title">Table Failed</h2>
+    <p id="gameover-detail" class="gameover-detail"></p>
+    <p id="gameover-best" class="complete-best"></p>
+    <button id="btn-retry" class="btn primary" type="button">Try Again</button>
+    <button id="btn-menu-over" class="btn" type="button">Main Menu</button>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="pause" class="overlay hidden">
+  <div class="panel">
+    <h2>Paused</h2>
+    <button id="btn-resume" class="btn primary" type="button">Resume</button>
+    <button id="btn-restart" class="btn" type="button">Restart Table</button>
+    <button id="btn-quit" class="btn" type="button">Quit to Menu</button>
+    <label class="slider-row">Screen shake
+      <input id="shake-range-pause" type="range" min="0" max="100" value="100" aria-label="Screen shake strength">
+      <span id="shake-value-pause">100%</span>
+    </label>
+    <button id="btn-mute-pause" class="btn small" type="button">Sound: On</button>
+  </div>
+</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
